@@ -87,7 +87,7 @@ body:
     attributes:
       label: Key Pair
       description: "Nome do key pair existente na conta. Deixe vazio para nenhum."
-      placeholder: "proa-bastion-key"
+      placeholder: "worker-bastion-key"
     validations:
       required: false
 

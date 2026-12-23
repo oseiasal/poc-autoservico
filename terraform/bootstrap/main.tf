@@ -4,7 +4,7 @@
 # Uso:
 #   cd terraform/bootstrap
 #   terraform init
-#   terraform apply -var="github_org=proa-tecnologia-criativa" -var="github_repo=poc-autoservico"
+#   terraform apply -var="github_org=worker-tecnologia-criativa" -var="github_repo=poc-autoservico"
 
 terraform {
   required_providers {
