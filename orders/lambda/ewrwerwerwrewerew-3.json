@@ -1,0 +1,15 @@
+{
+  "schema_version": "1",
+  "type": "lambda",
+  "issue_number": 3,
+  "requested_by": "oseiasal",
+  "requested_at": "2026-12-23T10:29:19.869730+00:00",
+  "status": "pending",
+  "name": "ewrwerwerwrewerew",
+  "environment": "dev",
+  "runtime": "nodejs22.x",
+  "memory_mb": 256,
+  "timeout_seconds": 30,
+  "vpc_enabled": false,
+  "justification": "werwerwer"
+}
