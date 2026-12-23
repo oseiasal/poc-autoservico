@@ -1,4 +1,4 @@
-name: "🛒 Issue → PR de Pedido"
+name: "Issue para PR de Pedido"
 
 on:
   issues:
@@ -18,8 +18,9 @@ jobs:
       is_autoservice: ${{ steps.detect.outputs.is_autoservice }}
     steps:
       - id: detect
+        env:
+          LABELS: ${{ toJson(github.event.issue.labels.*.name) }}
         run: |
-          LABELS='${{ toJson(github.event.issue.labels.*.name) }}'
           echo "Labels da issue: $LABELS"
 
           for TYPE in ec2 vpc subnet lambda; do
@@ -46,12 +47,12 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Salvar body da issue em arquivo
-        run: |
-          cat > /tmp/issue_body.txt << 'ISSUE_BODY_EOF'
-          ${{ github.event.issue.body }}
-          ISSUE_BODY_EOF
+        # Passa pelo env var para evitar injeção de shell via heredoc
+        env:
+          ISSUE_BODY: ${{ github.event.issue.body }}
+        run: printf '%s' "$ISSUE_BODY" > /tmp/issue_body.txt
 
-      - name: Parsear issue → JSON
+      - name: Parsear issue para JSON
         id: parse
         run: |
           python3 scripts/parse_issue.py \
@@ -67,54 +68,62 @@ jobs:
 
       - name: Criar branch e commitar JSON
         env:
-          BRANCH: "autoservice/${{ env.RESOURCE_TYPE }}/${{ steps.parse.outputs.resource_name }}-${{ env.ISSUE_NUMBER }}"
+          RESOURCE_NAME: ${{ steps.parse.outputs.resource_name }}
           ORDER_FILE: ${{ steps.parse.outputs.order_file }}
         run: |
+          BRANCH="autoservice/$RESOURCE_TYPE/$RESOURCE_NAME-$ISSUE_NUMBER"
+
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
           git checkout -b "$BRANCH"
           cp /tmp/order.json "$ORDER_FILE"
           git add "$ORDER_FILE"
-          git commit -m "feat($RESOURCE_TYPE): pedido de ${{ steps.parse.outputs.resource_name }} (#$ISSUE_NUMBER)"
+          git commit -m "feat($RESOURCE_TYPE): pedido de $RESOURCE_NAME (#$ISSUE_NUMBER)"
           git push origin "$BRANCH"
+
+          echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
+        id: branch
 
       - name: Criar PR
         id: pr
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          BRANCH: "autoservice/${{ env.RESOURCE_TYPE }}/${{ steps.parse.outputs.resource_name }}-${{ env.ISSUE_NUMBER }}"
-          ORDER_FILE: ${{ steps.parse.outputs.order_file }}
           RESOURCE_NAME: ${{ steps.parse.outputs.resource_name }}
+          ORDER_FILE: ${{ steps.parse.outputs.order_file }}
+          BRANCH: ${{ steps.branch.outputs.branch }}
         run: |
+          RESOURCE_TYPE_UPPER=$(echo "$RESOURCE_TYPE" | tr '[:lower:]' '[:upper:]')
           ORDER_JSON=$(cat /tmp/order.json)
 
-          PR_URL=$(gh pr create \
-            --title "[${{ env.RESOURCE_TYPE | upper }}] $RESOURCE_NAME (issue #$ISSUE_NUMBER)" \
-            --body "$(cat <<EOF
-          ## Pedido de Infra — ${{ env.RESOURCE_TYPE | upper }}
+          # Escreve body em arquivo para evitar problemas com caracteres especiais
+          cat > /tmp/pr_body.md << PREOF
+          ## Pedido de Infra — ${RESOURCE_TYPE_UPPER}
 
-          Gerado automaticamente a partir da issue #$ISSUE_NUMBER solicitada por @$REQUESTER.
+          Gerado automaticamente a partir da issue #${ISSUE_NUMBER} solicitada por @${REQUESTER}.
 
           **Revise o JSON abaixo antes de aprovar.**
-          Ao fazer merge deste PR, o Terraform será executado e os recursos serão provisionados.
+          Ao fazer merge deste PR, o Terraform sera executado e os recursos serao provisionados.
 
           ### Arquivo gerado
-          \`$ORDER_FILE\`
+          \`${ORDER_FILE}\`
 
           \`\`\`json
-          $ORDER_JSON
+          ${ORDER_JSON}
           \`\`\`
 
-          ### Checklist de revisão
+          ### Checklist de revisao
           - [ ] Nome e ambiente fazem sentido
           - [ ] VPC/Subnet IDs existem na conta correta
           - [ ] Custo estimado foi avaliado
-          - [ ] Justificativa é adequada
+          - [ ] Justificativa e adequada
 
-          Closes #$ISSUE_NUMBER
-          EOF
-          )" \
+          Closes #${ISSUE_NUMBER}
+          PREOF
+
+          PR_URL=$(gh pr create \
+            --title "[${RESOURCE_TYPE_UPPER}] $RESOURCE_NAME (issue #$ISSUE_NUMBER)" \
+            --body-file /tmp/pr_body.md \
             --head "$BRANCH" \
             --base main)
 
@@ -123,21 +132,23 @@ jobs:
       - name: Comentar na issue com link do PR
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_URL: ${{ steps.pr.outputs.pr_url }}
         run: |
-          gh issue comment "$ISSUE_NUMBER" --body "$(cat <<EOF
-          ## ✅ Pedido recebido!
+          cat > /tmp/comment.md << CEOF
+          ## Pedido recebido!
 
-          Um PR foi criado com o JSON do seu pedido para revisão:
-          👉 ${{ steps.pr.outputs.pr_url }}
+          Um PR foi criado com o JSON do seu pedido para revisao:
+          $PR_URL
 
-          **Próximos passos:**
-          1. Aguarde a revisão do time de infra
-          2. Após aprovação e merge, o Terraform será executado automaticamente
-          3. Você será notificado aqui quando a infra estiver provisionada
+          **Proximos passos:**
+          1. Aguarde a revisao do time de infra
+          2. Apos aprovacao e merge, o Terraform sera executado automaticamente
+          3. Voce sera notificado aqui quando a infra estiver provisionada
 
           > Para cancelar o pedido, feche o PR e esta issue.
-          EOF
-          )"
+          CEOF
+
+          gh issue comment "$ISSUE_NUMBER" --body-file /tmp/comment.md
 
           gh issue edit "$ISSUE_NUMBER" \
             --remove-label "status/pending" \
