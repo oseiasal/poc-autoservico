@@ -1,0 +1,16 @@
+{
+  "schema_version": "1",
+  "type": "ec2",
+  "issue_number": 5,
+  "requested_by": "oseiasal",
+  "requested_at": "2026-12-23T10:45:44.353870+00:00",
+  "status": "pending",
+  "name": "sdfasdfasdas",
+  "environment": "dev",
+  "instance_type": "t3.micro",
+  "os": "amazon-linux-2023",
+  "vpc_id": "vvvv-123",
+  "subnet_id": "vvvv-123",
+  "assign_public_ip": false,
+  "justification": "vvvv"
+}
