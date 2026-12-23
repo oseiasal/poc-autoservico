@@ -8,7 +8,7 @@ Uso:
     --issue-number 42 \
     --requester "oseiasal" \
     --body-file /tmp/issue_body.txt \
-    --output orders/ec2/kloe-worker-prod-42.json
+    --output orders/ec2/worker-worker-prod-42.json
 """
 
 import argparse

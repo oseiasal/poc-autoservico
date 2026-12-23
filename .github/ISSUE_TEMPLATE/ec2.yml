@@ -17,7 +17,7 @@ body:
     attributes:
       label: Nome do recurso
       description: "Identificador único (kebab-case). Vira o nome de todas as tags."
-      placeholder: "kloe-worker-prod"
+      placeholder: "worker-worker-prod"
     validations:
       required: true
 
