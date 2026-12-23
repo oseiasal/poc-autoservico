@@ -125,7 +125,7 @@ jobs:
             --title "[${RESOURCE_TYPE_UPPER}] $RESOURCE_NAME (issue #$ISSUE_NUMBER)" \
             --body-file /tmp/pr_body.md \
             --head "$BRANCH" \
-            --base main)
+            --base master)
 
           echo "pr_url=$PR_URL" >> "$GITHUB_OUTPUT"
 
