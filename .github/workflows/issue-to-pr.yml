@@ -1,0 +1,144 @@
+name: "🛒 Issue → PR de Pedido"
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+jobs:
+  detect-resource:
+    name: Detectar tipo de recurso
+    runs-on: ubuntu-latest
+    outputs:
+      resource_type: ${{ steps.detect.outputs.resource_type }}
+      is_autoservice: ${{ steps.detect.outputs.is_autoservice }}
+    steps:
+      - id: detect
+        run: |
+          LABELS='${{ toJson(github.event.issue.labels.*.name) }}'
+          echo "Labels da issue: $LABELS"
+
+          for TYPE in ec2 vpc subnet lambda; do
+            if echo "$LABELS" | grep -q "autoservice/$TYPE"; then
+              echo "resource_type=$TYPE" >> "$GITHUB_OUTPUT"
+              echo "is_autoservice=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+
+          echo "is_autoservice=false" >> "$GITHUB_OUTPUT"
+
+  create-order-pr:
+    name: Gerar JSON e abrir PR
+    needs: detect-resource
+    if: needs.detect-resource.outputs.is_autoservice == 'true'
+    runs-on: ubuntu-latest
+    env:
+      RESOURCE_TYPE: ${{ needs.detect-resource.outputs.resource_type }}
+      ISSUE_NUMBER: ${{ github.event.issue.number }}
+      REQUESTER: ${{ github.event.issue.user.login }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Salvar body da issue em arquivo
+        run: |
+          cat > /tmp/issue_body.txt << 'ISSUE_BODY_EOF'
+          ${{ github.event.issue.body }}
+          ISSUE_BODY_EOF
+
+      - name: Parsear issue → JSON
+        id: parse
+        run: |
+          python3 scripts/parse_issue.py \
+            --type "$RESOURCE_TYPE" \
+            --issue-number "$ISSUE_NUMBER" \
+            --requester "$REQUESTER" \
+            --body-file /tmp/issue_body.txt \
+            --output /tmp/order.json
+
+          RESOURCE_NAME=$(python3 -c "import json; d=json.load(open('/tmp/order.json')); print(d['name'])")
+          echo "resource_name=$RESOURCE_NAME" >> "$GITHUB_OUTPUT"
+          echo "order_file=orders/$RESOURCE_TYPE/$RESOURCE_NAME-$ISSUE_NUMBER.json" >> "$GITHUB_OUTPUT"
+
+      - name: Criar branch e commitar JSON
+        env:
+          BRANCH: "autoservice/${{ env.RESOURCE_TYPE }}/${{ steps.parse.outputs.resource_name }}-${{ env.ISSUE_NUMBER }}"
+          ORDER_FILE: ${{ steps.parse.outputs.order_file }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          git checkout -b "$BRANCH"
+          cp /tmp/order.json "$ORDER_FILE"
+          git add "$ORDER_FILE"
+          git commit -m "feat($RESOURCE_TYPE): pedido de ${{ steps.parse.outputs.resource_name }} (#$ISSUE_NUMBER)"
+          git push origin "$BRANCH"
+
+      - name: Criar PR
+        id: pr
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BRANCH: "autoservice/${{ env.RESOURCE_TYPE }}/${{ steps.parse.outputs.resource_name }}-${{ env.ISSUE_NUMBER }}"
+          ORDER_FILE: ${{ steps.parse.outputs.order_file }}
+          RESOURCE_NAME: ${{ steps.parse.outputs.resource_name }}
+        run: |
+          ORDER_JSON=$(cat /tmp/order.json)
+
+          PR_URL=$(gh pr create \
+            --title "[${{ env.RESOURCE_TYPE | upper }}] $RESOURCE_NAME (issue #$ISSUE_NUMBER)" \
+            --body "$(cat <<EOF
+          ## Pedido de Infra — ${{ env.RESOURCE_TYPE | upper }}
+
+          Gerado automaticamente a partir da issue #$ISSUE_NUMBER solicitada por @$REQUESTER.
+
+          **Revise o JSON abaixo antes de aprovar.**
+          Ao fazer merge deste PR, o Terraform será executado e os recursos serão provisionados.
+
+          ### Arquivo gerado
+          \`$ORDER_FILE\`
+
+          \`\`\`json
+          $ORDER_JSON
+          \`\`\`
+
+          ### Checklist de revisão
+          - [ ] Nome e ambiente fazem sentido
+          - [ ] VPC/Subnet IDs existem na conta correta
+          - [ ] Custo estimado foi avaliado
+          - [ ] Justificativa é adequada
+
+          Closes #$ISSUE_NUMBER
+          EOF
+          )" \
+            --head "$BRANCH" \
+            --base main)
+
+          echo "pr_url=$PR_URL" >> "$GITHUB_OUTPUT"
+
+      - name: Comentar na issue com link do PR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh issue comment "$ISSUE_NUMBER" --body "$(cat <<EOF
+          ## ✅ Pedido recebido!
+
+          Um PR foi criado com o JSON do seu pedido para revisão:
+          👉 ${{ steps.pr.outputs.pr_url }}
+
+          **Próximos passos:**
+          1. Aguarde a revisão do time de infra
+          2. Após aprovação e merge, o Terraform será executado automaticamente
+          3. Você será notificado aqui quando a infra estiver provisionada
+
+          > Para cancelar o pedido, feche o PR e esta issue.
+          EOF
+          )"
+
+          gh issue edit "$ISSUE_NUMBER" \
+            --remove-label "status/pending" \
+            --add-label "status/review"

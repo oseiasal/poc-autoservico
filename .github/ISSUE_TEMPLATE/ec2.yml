@@ -1,0 +1,100 @@
+name: "🖥️ Provisionar EC2"
+description: "Solicitar criação de uma instância EC2"
+title: "[EC2] "
+labels:
+  - "autoservice/ec2"
+  - "status/pending"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ## Solicitação de EC2
+        Após abrir a issue, um PR será criado automaticamente com o JSON do pedido.
+        A infra será provisionada **somente após o merge do PR**.
+
+  - type: input
+    id: name
+    attributes:
+      label: Nome do recurso
+      description: "Identificador único (kebab-case). Vira o nome de todas as tags."
+      placeholder: "kloe-worker-prod"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: environment
+    attributes:
+      label: Ambiente
+      options: [dev, staging, prod]
+    validations:
+      required: true
+
+  - type: dropdown
+    id: instance_type
+    attributes:
+      label: Tipo de instância
+      options:
+        - t3.micro
+        - t3.small
+        - t3.medium
+        - t3.large
+        - t3.xlarge
+        - c5.large
+        - c5.xlarge
+        - m5.large
+        - m5.xlarge
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Sistema Operacional
+      options:
+        - "amazon-linux-2023"
+        - "ubuntu-24.04"
+        - "ubuntu-22.04"
+    validations:
+      required: true
+
+  - type: input
+    id: vpc_id
+    attributes:
+      label: VPC ID
+      placeholder: "vpc-0abc123def456789"
+    validations:
+      required: true
+
+  - type: input
+    id: subnet_id
+    attributes:
+      label: Subnet ID
+      placeholder: "subnet-0abc123def456789"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: assign_public_ip
+    attributes:
+      label: IP Público
+      options: ["false", "true"]
+      default: 0
+    validations:
+      required: true
+
+  - type: input
+    id: key_pair
+    attributes:
+      label: Key Pair
+      description: "Nome do key pair existente na conta. Deixe vazio para nenhum."
+      placeholder: "proa-bastion-key"
+    validations:
+      required: false
+
+  - type: textarea
+    id: justification
+    attributes:
+      label: Justificativa
+      description: "Projeto/cliente, finalidade e responsável técnico."
+    validations:
+      required: true

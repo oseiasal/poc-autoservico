@@ -1,0 +1,156 @@
+name: "🏗️ Terraform Apply"
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "orders/**/*.json"
+
+permissions:
+  contents: read
+  id-token: write   # OIDC para assumir role na AWS
+  issues: write
+  pull-requests: write
+
+jobs:
+  detect-changes:
+    name: Detectar pedidos novos/alterados
+    runs-on: ubuntu-latest
+    outputs:
+      orders: ${{ steps.changed.outputs.orders }}
+      has_orders: ${{ steps.changed.outputs.has_orders }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Listar JSONs alterados
+        id: changed
+        run: |
+          CHANGED=$(git diff --name-only HEAD~1 HEAD -- 'orders/**/*.json' | jq -R -s -c 'split("\n") | map(select(length > 0))')
+          echo "orders=$CHANGED" >> "$GITHUB_OUTPUT"
+
+          if [ "$CHANGED" = "[]" ]; then
+            echo "has_orders=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_orders=true" >> "$GITHUB_OUTPUT"
+          fi
+
+          echo "Pedidos detectados: $CHANGED"
+
+  terraform:
+    name: Provisionar — ${{ matrix.order_file }}
+    needs: detect-changes
+    if: needs.detect-changes.outputs.has_orders == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        order_file: ${{ fromJson(needs.detect-changes.outputs.orders) }}
+    env:
+      TF_VAR_order_file: ${{ matrix.order_file }}
+      AWS_REGION: us-east-1
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ler metadados do pedido
+        id: order
+        run: |
+          ORDER=$(cat "${{ matrix.order_file }}")
+          echo "type=$(echo "$ORDER" | jq -r '.type')" >> "$GITHUB_OUTPUT"
+          echo "name=$(echo "$ORDER" | jq -r '.name')" >> "$GITHUB_OUTPUT"
+          echo "environment=$(echo "$ORDER" | jq -r '.environment')" >> "$GITHUB_OUTPUT"
+          echo "issue_number=$(echo "$ORDER" | jq -r '.issue_number')" >> "$GITHUB_OUTPUT"
+          echo "requested_by=$(echo "$ORDER" | jq -r '.requested_by')" >> "$GITHUB_OUTPUT"
+
+      - name: Configurar AWS via OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "~1.10"
+
+      - name: Terraform Init
+        working-directory: terraform
+        run: |
+          terraform init \
+            -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" \
+            -backend-config="key=autoservice/${{ steps.order.outputs.type }}/${{ steps.order.outputs.name }}.tfstate" \
+            -backend-config="region=${{ env.AWS_REGION }}" \
+            -backend-config="dynamodb_table=${{ vars.TF_LOCK_TABLE }}"
+
+      - name: Terraform Plan
+        id: plan
+        working-directory: terraform
+        run: |
+          terraform plan \
+            -var="order_file=../${{ matrix.order_file }}" \
+            -out=tfplan \
+            -no-color 2>&1 | tee /tmp/plan_output.txt
+
+      - name: Terraform Apply
+        id: apply
+        working-directory: terraform
+        run: |
+          terraform apply -auto-approve tfplan -no-color 2>&1 | tee /tmp/apply_output.txt
+          terraform output -json > /tmp/tf_outputs.json
+
+      - name: Comentar resultado na issue (sucesso)
+        if: success()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          OUTPUTS=$(cat /tmp/tf_outputs.json | jq -r 'to_entries | map("- **\(.key)**: `\(.value.value)`") | join("\n")')
+
+          gh issue comment "${{ steps.order.outputs.issue_number }}" --body "$(cat <<EOF
+          ## ✅ Infra provisionada com sucesso!
+
+          **Recurso:** \`${{ steps.order.outputs.type }}\` — \`${{ steps.order.outputs.name }}\`
+          **Ambiente:** \`${{ steps.order.outputs.environment }}\`
+          **Executado em:** $(date -u '+%Y-%m-%d %H:%M:%S UTC')
+
+          ### Outputs do Terraform
+          $OUTPUTS
+
+          > Pedido arquivado em \`${{ matrix.order_file }}\`
+          EOF
+          )"
+
+          gh issue edit "${{ steps.order.outputs.issue_number }}" \
+            --remove-label "status/review" \
+            --add-label "status/provisioned"
+
+          gh issue close "${{ steps.order.outputs.issue_number }}" \
+            --comment "Issue fechada automaticamente após provisionamento bem-sucedido."
+
+      - name: Comentar resultado na issue (falha)
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          PLAN_TAIL=$(tail -50 /tmp/plan_output.txt 2>/dev/null || echo "N/A")
+          APPLY_TAIL=$(tail -50 /tmp/apply_output.txt 2>/dev/null || echo "N/A")
+
+          gh issue comment "${{ steps.order.outputs.issue_number }}" --body "$(cat <<EOF
+          ## ❌ Falha no provisionamento
+
+          **Recurso:** \`${{ steps.order.outputs.type }}\` — \`${{ steps.order.outputs.name }}\`
+
+          Veja o log completo na [execução do workflow](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}).
+
+          ### Últimas linhas do Terraform
+          \`\`\`
+          $APPLY_TAIL
+          \`\`\`
+
+          > O pedido permanece em \`${{ matrix.order_file }}\`. Corrija e abra um novo PR para retentar.
+          EOF
+          )"
+
+          gh issue edit "${{ steps.order.outputs.issue_number }}" \
+            --remove-label "status/review" \
+            --add-label "status/failed"

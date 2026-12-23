@@ -1,0 +1,78 @@
+name: "🔀 Provisionar Subnet"
+description: "Adicionar uma subnet em uma VPC existente"
+title: "[SUBNET] "
+labels:
+  - "autoservice/subnet"
+  - "status/pending"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ## Solicitação de Subnet
+        Preencha os dados da subnet a ser adicionada em uma VPC existente.
+
+  - type: input
+    id: name
+    attributes:
+      label: Nome da subnet
+      placeholder: "kloe-private-extra-a"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: environment
+    attributes:
+      label: Ambiente
+      options: [dev, staging, prod]
+    validations:
+      required: true
+
+  - type: input
+    id: vpc_id
+    attributes:
+      label: VPC ID
+      placeholder: "vpc-0abc123def456789"
+    validations:
+      required: true
+
+  - type: input
+    id: cidr_block
+    attributes:
+      label: CIDR Block
+      description: "Deve estar dentro do CIDR da VPC e não conflitar com subnets existentes."
+      placeholder: "10.10.10.0/24"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: availability_zone
+    attributes:
+      label: Availability Zone
+      options:
+        - us-east-1a
+        - us-east-1b
+        - us-east-1c
+        - us-east-2a
+        - us-east-2b
+        - us-east-2c
+        - sa-east-1a
+        - sa-east-1b
+        - sa-east-1c
+    validations:
+      required: true
+
+  - type: dropdown
+    id: subnet_type
+    attributes:
+      label: Tipo
+      options: ["private", "public"]
+      default: 0
+    validations:
+      required: true
+
+  - type: textarea
+    id: justification
+    attributes:
+      label: Justificativa
+    validations:
+      required: true

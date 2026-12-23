@@ -1,0 +1,96 @@
+name: "⚡ Provisionar Lambda"
+description: "Solicitar criação de uma função AWS Lambda"
+title: "[LAMBDA] "
+labels:
+  - "autoservice/lambda"
+  - "status/pending"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ## Solicitação de Lambda
+        A função será criada com código placeholder (hello world).
+        O deploy do código de aplicação é feito via pipeline do repositório do serviço.
+
+  - type: input
+    id: name
+    attributes:
+      label: Nome da função
+      placeholder: "kloe-send-notification"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: environment
+    attributes:
+      label: Ambiente
+      options: [dev, staging, prod]
+    validations:
+      required: true
+
+  - type: dropdown
+    id: runtime
+    attributes:
+      label: Runtime
+      options:
+        - nodejs22.x
+        - nodejs20.x
+        - python3.13
+        - python3.12
+        - python3.11
+        - java21
+      default: 0
+    validations:
+      required: true
+
+  - type: dropdown
+    id: memory_mb
+    attributes:
+      label: Memória (MB)
+      options: ["128", "256", "512", "1024", "2048"]
+      default: 1
+    validations:
+      required: true
+
+  - type: dropdown
+    id: timeout_seconds
+    attributes:
+      label: Timeout (segundos)
+      options: ["10", "30", "60", "120", "300", "900"]
+      default: 1
+    validations:
+      required: true
+
+  - type: dropdown
+    id: vpc_enabled
+    attributes:
+      label: VPC
+      options: ["false", "true"]
+      default: 0
+    validations:
+      required: true
+
+  - type: input
+    id: vpc_id
+    attributes:
+      label: VPC ID (se VPC = true)
+      placeholder: "vpc-0abc123def456789"
+    validations:
+      required: false
+
+  - type: input
+    id: subnet_ids
+    attributes:
+      label: Subnet IDs (se VPC = true)
+      description: "IDs separados por vírgula (subnets privadas)"
+      placeholder: "subnet-0abc123, subnet-0def456"
+    validations:
+      required: false
+
+  - type: textarea
+    id: justification
+    attributes:
+      label: Justificativa
+      description: "Projeto/cliente, finalidade e trigger esperado."
+    validations:
+      required: true

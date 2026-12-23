@@ -1,0 +1,69 @@
+name: "🌐 Provisionar VPC"
+description: "Solicitar criação de uma VPC com subnets públicas e privadas"
+title: "[VPC] "
+labels:
+  - "autoservice/vpc"
+  - "status/pending"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ## Solicitação de VPC
+        A VPC será criada com subnets públicas e privadas por AZ.
+        Um PR será aberto com o JSON do pedido para revisão antes do provisionamento.
+
+  - type: input
+    id: name
+    attributes:
+      label: Nome da VPC
+      description: "Prefixo usado em todos os recursos (ex: kloe-prod → vpc-kloe-prod, subnet-kloe-prod-pub-a...)"
+      placeholder: "meu-projeto-prod"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: environment
+    attributes:
+      label: Ambiente
+      options: [dev, staging, prod]
+    validations:
+      required: true
+
+  - type: input
+    id: cidr_block
+    attributes:
+      label: CIDR Block
+      description: "Bloco CIDR principal. Verifique conflito com VPCs existentes antes de solicitar."
+      placeholder: "10.10.0.0/16"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: availability_zones
+    attributes:
+      label: Zonas de Disponibilidade
+      options: ["2", "3"]
+      default: 0
+    validations:
+      required: true
+
+  - type: dropdown
+    id: nat_gateway
+    attributes:
+      label: NAT Gateway
+      description: "NAT permite que subnets privadas acessem a internet (~US$ 32/mês por NAT)."
+      options:
+        - "none"
+        - "single"
+        - "one-per-az"
+      default: 0
+    validations:
+      required: true
+
+  - type: textarea
+    id: justification
+    attributes:
+      label: Justificativa
+      description: "Projeto/cliente, finalidade e responsável técnico."
+    validations:
+      required: true
